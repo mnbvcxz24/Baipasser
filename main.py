@@ -12,7 +12,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Inspect ordinary HTTP redirects and identify known link providers."
     )
-    parser.add_argument("url", help="HTTP or HTTPS URL to inspect")
+    parser.add_argument("url", nargs="?", help="HTTP or HTTPS URL to inspect")
     parser.add_argument("--max-redirects", type=int, default=10)
     parser.add_argument("--timeout", type=float, default=15.0)
     parser.add_argument("--json", action="store_true", dest="as_json")
@@ -21,9 +21,22 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = build_parser().parse_args()
+    url = args.url
+
+    if not url:
+        try:
+            url = input("Paste the URL to resolve: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nCancelled.")
+            return 1
+
+    if not url:
+        print("error: no URL was provided", file=sys.stderr)
+        return 2
+
     try:
         result = resolve_url(
-            args.url,
+            url,
             max_redirects=args.max_redirects,
             timeout=args.timeout,
         )
