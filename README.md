@@ -1,52 +1,69 @@
 # Universal Link Resolver
 
-A small Python CLI for identifying known link providers and following ordinary redirects.
+A Windows-friendly Python CLI for inspecting public redirects and identifying supported link providers.
 
-## Supported provider detection
+## Launcher
+
+Run `run.bat` on Windows to open the menu:
+- **Resolve a link** starts an interactive resolver session.
+- **About this tool** explains supported behavior and limitations.
+- **Exit** closes the launcher.
+
+You can also pass a URL directly:
+
+```bat
+run.bat https://example.com/some-link
+```
+
+## Provider detection
 
 - LootLabs
 - Linkvertise
 - Work.ink
 - Boost.ink
-- Fluxus (flux.li, fluxteam.net, keysystem.fluxteam.net)
+- Fluxus
 
-Provider detection is informational. Fluxus key-system pages are recognized and reported as checkpoints; the resolver does not bypass them or retrieve keys.
+Provider detection is informational. Fluxus key-system pages are identified as checkpoints.
+
+## How the Fluxus manual handoff works
+
+1. The resolver follows ordinary public redirects and identifies a Fluxus checkpoint.
+2. In interactive mode, it offers to open that checkpoint in your default browser.
+3. You complete the provider's steps yourself.
+4. Paste the destination URL back into the command window.
+5. The resolver validates that URL and continues following ordinary redirects from it.
+
+The resolver does not complete offers, skip key-system steps, retrieve keys, defeat CAPTCHA/Turnstile, execute page JavaScript, spoof browser/device signals, reuse private session tokens, or evade access controls. If the provider does not expose a destination URL after your manual step, the resolver cannot continue automatically.
 
 ## Redirect handling
 
 The resolver follows:
 - Standard HTTP redirects (Location header)
 - HTML meta-refresh redirects
-- Explicit, statically written JavaScript navigation URLs (for example, a quoted window.location.href assignment)
+- Explicit, statically written JavaScript navigation URLs
 
-It does not execute JavaScript or run a browser. Dynamic scripts, API token flows, and provider-specific checkpoint workflows are not automated.
-
-## Safety boundary
-
-This tool performs ordinary public HTTP inspection only. It does not complete ad missions, skip key-system checkpoints, defeat CAPTCHA/Turnstile, spoof browser/device signals, reuse private session tokens, or evade access controls. When a provider requires a human step, it reports that and stops.
+It does not execute JavaScript or automate dynamic API/token workflows.
 
 ## Requirements
 
 - Python 3.10+
-- requests
+- `requests`
 
 ## Install
 
-\`\`\`bash
-python -m venv .venv
-# Windows:
-.venv\\Scripts\\activate
-# macOS/Linux:
-source .venv/bin/activate
-pip install -r requirements.txt
-\`\`\`
+```bat
+py -3 -m pip install -r requirements.txt
+```
 
-## Usage
+## CLI options
 
-\`\`\`bash
-python main.py https://example.com/some-link
-python main.py https://example.com/some-link --max-redirects 5 --timeout 12
-python main.py https://example.com/some-link --json
-\`\`\`
+```bat
+py -3 main.py https://example.com/some-link
+py -3 main.py https://example.com/some-link --max-redirects 5 --timeout 12
+py -3 main.py https://example.com/some-link --json
+py -3 main.py https://example.com/some-link --no-interactive
+```
 
-Statuses include resolved, http_error, human_action_required, and provider_checkpoint_required.
+JSON mode never prompts for manual checkpoint input. Use `--no-interactive` to keep a normal terminal run non-interactive.
+
+Statuses include `resolved`, `http_error`, `human_action_required`, and `provider_checkpoint_required`.
