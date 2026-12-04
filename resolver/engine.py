@@ -166,7 +166,7 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
             # A static HTTP fetch can therefore return a successful page without
             # exposing checkpoint text or its eventual destination. Do not report
             # that unchanged provider page as a successfully resolved link.
-            if detect_provider(current) == "fluxus" and response.ok:
+            if (provider == "fluxus" or detect_provider(current) == "fluxus") and response.ok:
                 response.close()
                 detail = (
                     "Fluxus checkpoint text detected."
