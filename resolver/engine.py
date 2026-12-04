@@ -162,11 +162,20 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
 
             # Classify a Fluxus key checkpoint before generic "complete the task"
             # wording can classify the same page as a generic human gate.
-            if _looks_like_fluxus_checkpoint(provider, visible_text):
+            # Fluxus pages often render their checkpoint with client-side code.
+            # A static HTTP fetch can therefore return a successful page without
+            # exposing checkpoint text or its eventual destination. Do not report
+            # that unchanged provider page as a successfully resolved link.
+            if detect_provider(current) == "fluxus" and response.ok:
                 response.close()
+                detail = (
+                    "Fluxus checkpoint text detected."
+                    if _looks_like_fluxus_checkpoint(provider, visible_text)
+                    else "Fluxus returned a page that requires browser-side inspection; its destination was not present in the static response."
+                )
                 return Resolution(
-                    url, provider, current, "provider_checkpoint_required", hops,
-                    "Fluxus key-system checkpoint detected. Complete the required steps on the provider's page; this resolver does not skip checkpoints or extract keys.",
+                    url, "fluxus", current, "provider_checkpoint_required", hops,
+                    detail + " Open the page in your browser and complete any required steps manually. This resolver does not automate checkpoints or extract keys.",
                 )
 
             if _looks_like_human_gate(response):
