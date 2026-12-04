@@ -1,46 +1,52 @@
 # Universal Link Resolver
 
-A small, extensible Python CLI for inspecting URLs, identifying known link providers, and following ordinary HTTP redirects.
+A small Python CLI for identifying known link providers and following ordinary redirects.
 
-> **Scope:** This project performs normal HTTP navigation only. It does not complete ad missions, defeat CAPTCHAs or Turnstile, spoof browser/device signals, reuse private session tokens, or evade access controls. If a provider requires a human step or authenticated access, the resolver reports that and stops.
+## Supported provider detection
+
+- LootLabs
+- Linkvertise
+- Work.ink
+- Boost.ink
+- Fluxus (flux.li, fluxteam.net, keysystem.fluxteam.net)
+
+Provider detection is informational. Fluxus key-system pages are recognized and reported as checkpoints; the resolver does not bypass them or retrieve keys.
+
+## Redirect handling
+
+The resolver follows:
+- Standard HTTP redirects (Location header)
+- HTML meta-refresh redirects
+- Explicit, statically written JavaScript navigation URLs (for example, a quoted window.location.href assignment)
+
+It does not execute JavaScript or run a browser. Dynamic scripts, API token flows, and provider-specific checkpoint workflows are not automated.
+
+## Safety boundary
+
+This tool performs ordinary public HTTP inspection only. It does not complete ad missions, skip key-system checkpoints, defeat CAPTCHA/Turnstile, spoof browser/device signals, reuse private session tokens, or evade access controls. When a provider requires a human step, it reports that and stops.
 
 ## Requirements
 
 - Python 3.10+
-- `requests`
+- requests
 
 ## Install
 
-```bash
+\`\`\`bash
 python -m venv .venv
 # Windows:
-.venv\Scripts\activate
+.venv\\Scripts\\activate
 # macOS/Linux:
 source .venv/bin/activate
 pip install -r requirements.txt
-```
+\`\`\`
 
 ## Usage
 
-```bash
+\`\`\`bash
 python main.py https://example.com/some-link
 python main.py https://example.com/some-link --max-redirects 5 --timeout 12
 python main.py https://example.com/some-link --json
-```
+\`\`\`
 
-The output includes the detected provider (when recognized), each ordinary redirect hop, the final URL, and a status such as `resolved`, `http_error`, or `human_action_required`.
-
-## Add a provider
-
-Add a hostname mapping in `resolver/providers.py`. Provider detection is informational; it does not imply that the provider's gate can or should be skipped.
-
-## Safety notes
-
-- Only inspect links you are authorized to access.
-- The resolver rejects non-HTTP(S) schemes and private/local destinations.
-- Redirects are checked one hop at a time.
-- A provider page indicating a CAPTCHA, verification, login, or required human action is not automated.
-
-## License
-
-MIT
+Statuses include resolved, http_error, human_action_required, and provider_checkpoint_required.
