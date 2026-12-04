@@ -12,10 +12,6 @@ from .providers import detect_provider
 from .safety import validate_public_http_url
 
 REDIRECT_CODES = {301, 302, 303, 307, 308}
-
-# These are phrases that strongly indicate an actual access gate. Avoid checking
-# for isolated words such as "captcha" or "login": they commonly occur in
-# scripts, libraries, help text, and unrelated page content.
 HUMAN_GATE_PATTERNS = (
     r"verify\s+you\s+are\s+human",
     r"human\s+verification\s+(?:required| is required)",
@@ -26,45 +22,97 @@ HUMAN_GATE_PATTERNS = (
     r"please\s+confirm\s+you\s+are\s+not\s+a\s+robot",
     r"security\s+challenge\s+(?:required|in progress)",
 )
+FLUXUS_CHECKPOINT_PATTERNS = (
+    r"key\s*system",
+    r"checkpoint",
+    r"get\s+(?:your\s+)?key",
+    r"complete\s+(?:the\s+)?(?:steps|tasks|offers)",
+)
 
 
-class _VisibleTextParser(HTMLParser):
-    """Collect readable HTML text while ignoring executable/hidden code blocks."""
-
-    _IGNORED_TAGS = {"script", "style", "noscript", "svg"}
+class _PageParser(HTMLParser):
+    """Collect visible text and static navigation hints without executing scripts."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self._ignored_depth = 0
         self.parts: list[str] = []
+        self.meta_refresh: str | None = None
+        self.script_parts: list[str] = []
 
     def handle_starttag(self, tag: str, attrs) -> None:
-        if tag.lower() in self._IGNORED_TAGS:
+        tag = tag.lower()
+        values = {key.lower(): value for key, value in attrs if key}
+        if tag in {"style", "noscript", "svg"}:
             self._ignored_depth += 1
+        if tag == "meta" and (values.get("http-equiv") or "").lower() == "refresh":
+            self.meta_refresh = values.get("content")
+        if tag == "script":
+            self._ignored_depth += 1
+            self.script_parts.append("")
 
     def handle_endtag(self, tag: str) -> None:
-        if tag.lower() in self._IGNORED_TAGS and self._ignored_depth:
+        if tag.lower() in {"style", "noscript", "svg", "script"} and self._ignored_depth:
             self._ignored_depth -= 1
 
     def handle_data(self, data: str) -> None:
-        if not self._ignored_depth:
+        if self._ignored_depth:
+            if self.script_parts:
+                self.script_parts[-1] += data
+        else:
             self.parts.append(data)
 
 
-def _looks_like_human_gate(response: requests.Response) -> bool:
+def _extract_static_redirect(response: requests.Response) -> str | None:
+    """Read explicit literal redirects; never execute page JavaScript."""
     content_type = response.headers.get("content-type", "").lower()
     if "text/html" not in content_type:
-        return False
+        return None
 
-    parser = _VisibleTextParser()
+    parser = _PageParser()
     try:
         parser.feed(response.text[:200_000])
     except Exception:
-        # Malformed HTML should not by itself be treated as a verification gate.
-        return False
+        return None
 
-    visible_text = re.sub(r"\s+", " ", " ".join(parser.parts)).strip().lower()
+    if parser.meta_refresh:
+        match = re.search(r"url\s*=\s*['\"]?([^;'\"]+)['\"]?", parser.meta_refresh, re.I)
+        if match:
+            return match.group(1).strip()
+
+    patterns = (
+        r"(?:window\.)?location\.href\s*=\s*['\"]([^'\"]+)['\"]",
+        r"(?:window\.)?location\.assign\(\s*['\"]([^'\"]+)['\"]\s*\)",
+        r"(?:window\.)?location\.replace\(\s*['\"]([^'\"]+)['\"]\s*\)",
+    )
+    for script in parser.script_parts:
+        for pattern in patterns:
+            match = re.search(pattern, script, re.I)
+            if match:
+                return match.group(1).strip()
+    return None
+
+
+def _visible_text(response: requests.Response) -> str:
+    if "text/html" not in response.headers.get("content-type", "").lower():
+        return ""
+    parser = _PageParser()
+    try:
+        parser.feed(response.text[:200_000])
+    except Exception:
+        return ""
+    return re.sub(r"\s+", " ", " ".join(parser.parts)).strip().lower()
+
+
+def _looks_like_human_gate(response: requests.Response) -> bool:
+    visible_text = _visible_text(response)
     return any(re.search(pattern, visible_text) for pattern in HUMAN_GATE_PATTERNS)
+
+
+def _looks_like_fluxus_checkpoint(provider: str | None, visible_text: str) -> bool:
+    return provider == "fluxus" and any(
+        re.search(pattern, visible_text) for pattern in FLUXUS_CHECKPOINT_PATTERNS
+    )
 
 
 def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> Resolution:
@@ -77,17 +125,14 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
     provider = detect_provider(current)
     hops: list[Hop] = []
     session = requests.Session()
-    session.headers.update({"User-Agent": "UniversalLinkResolver/0.1 (+ordinary HTTP inspection)"})
+    session.headers.update({"User-Agent": "UniversalLinkResolver/0.2 (+ordinary HTTP inspection)"})
 
     try:
         for _ in range(max_redirects + 1):
             validate_public_http_url(current)
             try:
                 response = session.get(
-                    current,
-                    allow_redirects=False,
-                    timeout=timeout,
-                    stream=False,
+                    current, allow_redirects=False, timeout=timeout, stream=False
                 )
             except requests.RequestException as exc:
                 return Resolution(url, provider, None, "http_error", hops, str(exc))
@@ -95,8 +140,6 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
             location = response.headers.get("Location")
             hops.append(Hop(current, response.status_code, location))
 
-            # Process standard HTTP redirects first. An intermediary response
-            # body should not prevent following its explicit Location header.
             if response.status_code in REDIRECT_CODES and location:
                 next_url = urljoin(current, location)
                 response.close()
@@ -105,11 +148,29 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
                     provider = detect_provider(current)
                 continue
 
+            visible_text = _visible_text(response)
             if _looks_like_human_gate(response):
                 response.close()
                 return Resolution(
                     url, provider, current, "human_action_required", hops,
                     "Visible page text indicates verification or another human action. No gate was automated.",
+                )
+
+            static_redirect = _extract_static_redirect(response)
+            if static_redirect:
+                next_url = validate_public_http_url(urljoin(current, static_redirect))
+                hops[-1].location = next_url
+                response.close()
+                current = next_url
+                if provider is None:
+                    provider = detect_provider(current)
+                continue
+
+            if _looks_like_fluxus_checkpoint(provider, visible_text):
+                response.close()
+                return Resolution(
+                    url, provider, current, "provider_checkpoint_required", hops,
+                    "Fluxus key-system checkpoint detected. Complete the required steps on the provider's page; this resolver does not skip checkpoints or extract keys.",
                 )
 
             final_url = response.url
