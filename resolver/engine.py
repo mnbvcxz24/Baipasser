@@ -149,12 +149,6 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
                 continue
 
             visible_text = _visible_text(response)
-            if _looks_like_human_gate(response):
-                response.close()
-                return Resolution(
-                    url, provider, current, "human_action_required", hops,
-                    "Visible page text indicates verification or another human action. No gate was automated.",
-                )
 
             static_redirect = _extract_static_redirect(response)
             if static_redirect:
@@ -166,11 +160,20 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
                     provider = detect_provider(current)
                 continue
 
+            # Classify a Fluxus key checkpoint before generic "complete the task"
+            # wording can classify the same page as a generic human gate.
             if _looks_like_fluxus_checkpoint(provider, visible_text):
                 response.close()
                 return Resolution(
                     url, provider, current, "provider_checkpoint_required", hops,
                     "Fluxus key-system checkpoint detected. Complete the required steps on the provider's page; this resolver does not skip checkpoints or extract keys.",
+                )
+
+            if _looks_like_human_gate(response):
+                response.close()
+                return Resolution(
+                    url, provider, current, "human_action_required", hops,
+                    "Visible page text indicates verification or another human action. No gate was automated.",
                 )
 
             final_url = response.url
