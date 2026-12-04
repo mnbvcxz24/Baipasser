@@ -6,6 +6,7 @@ PROVIDERS = {
     "linkvertise": ("linkvertise.com", "linkvertise.net"),
     "work.ink": ("work.ink", "workink.net"),
     "boost.ink": ("boost.ink",),
+    "fluxus": ("flux.li", "fluxteam.net", "keysystem.fluxteam.net"),
 }
 
 
