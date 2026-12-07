@@ -8,7 +8,7 @@ import requests
 
 from .errors import InvalidURL, RedirectLimitExceeded, ResolverError
 from .browser import inspect_browser_navigation
-from .lootlabs import extract_directory_files, extract_lootlabs_destination
+from .lootlabs import extract_directory_files
 from .models import Hop, Resolution
 from .providers import detect_provider
 from .safety import validate_public_http_url
@@ -129,30 +129,10 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
     current = original_url
     hops: list[Hop] = []
 
-    # LootLabs' loot-reward.com/t?cc= links contain a Base64-encoded JSON
-    # destination. Decode that public parameter before making a network request.
-    lootlabs_destination = extract_lootlabs_destination(original_url)
-    if lootlabs_destination:
-        provider = provider or "lootlabs"
-        current = validate_public_http_url(lootlabs_destination)
-        hops.append(Hop(original_url, None, current))
-
+    # Use a normal HTTP session. Provider checkpoints are inspected, not decoded
+    # or skipped; destinations are accepted only when ordinary navigation exposes them.
     session = requests.Session()
     session.headers.update({"User-Agent": "Baipasser/0.4 (+public link inspection)"})
-    if lootlabs_destination:
-        session.headers.update({
-            "Referer": "https://loot-reward.com/",
-            "Origin": "https://loot-reward.com",
-        })
-        # Establish ordinary LootLabs session cookies for hosts that require the
-        # documented referrer/session context when serving the decoded file URL.
-        try:
-            warmup = session.get(
-                "https://loot-reward.com/", allow_redirects=False, timeout=timeout
-            )
-            warmup.close()
-        except requests.RequestException:
-            pass
 
     try:
         for _ in range(max_redirects + 1):
@@ -242,7 +222,7 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
             if current != original_url and detect_provider(current) is None:
                 return Resolution(
                     url, provider, final_url, "resolved", hops,
-                    "Destination reached through decoded LootLabs data, HTTP redirect, or static navigation.",
+                    "Destination reached through an ordinary HTTP redirect or static navigation.",
                 )
 
             if detect_provider(current) is None:
