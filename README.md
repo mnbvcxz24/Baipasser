@@ -40,6 +40,9 @@ Baipasser follows:
 - Standard HTTP redirects (Location header)
 - HTML meta-refresh redirects
 - Explicit, statically written JavaScript navigation URLs
+- Browser-rendered JavaScript navigation on unrecognized short links, using headless Chromium
+
+For an unrecognized link that does not expose a destination in its HTTP response, Baipasser can render the page and observe where ordinary page navigation takes it. It does not click buttons, submit forms, interact with page controls, or solve challenges. Browser requests are restricted to public HTTP/HTTPS destinations. If the page stays on the submitted URL, the result is `no_redirect_found` rather than a false `resolved`.
 
 A known provider returning its own page with HTTP 200 is **not** reported as successfully resolved. The result is marked `provider_checkpoint_required` because a destination was not exposed in the static response. For visible verification/login gates, the result is `human_action_required`.
 
@@ -61,6 +64,7 @@ A normal non-provider page that returns HTTP 200 may still be reported as resolv
 
 - Python 3.10+
 - `requests`
+- `playwright` and its Chromium browser (the Windows launcher installs Chromium)
 
 ## Install
 
@@ -79,4 +83,4 @@ py -3 main.py https://example.com/some-link --no-interactive
 
 JSON mode never prompts for manual checkpoint input. Use `--no-interactive` to keep a normal terminal run non-interactive.
 
-Statuses include `resolved`, `http_error`, `human_action_required`, and `provider_checkpoint_required`.
+Statuses include `resolved`, `no_redirect_found`, `http_error`, `human_action_required`, and `provider_checkpoint_required`.
