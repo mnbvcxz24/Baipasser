@@ -1,4 +1,4 @@
-# Universal Link Resolver
+# Baipasser
 
 A Windows-friendly Python CLI for inspecting public redirects and identifying supported link providers.
 
@@ -15,34 +15,46 @@ You can also pass a URL directly:
 run.bat https://example.com/some-link
 ```
 
-## Provider detection
+## Recognized providers
 
-- LootLabs
+Provider recognition is informational; it does not mean the provider can be automatically completed.
+
+- LootLabs / Loot-link network
 - Linkvertise
 - Work.ink
-- Boost.ink
+- Boost.ink / MBoost
 - Fluxus
+- Rekonise
+- Sub2Unlock / Sub2Get
+- Platoboost / Platorelay
+- SocialWolvez
+- AdFoc.us / AdF.ly
+- Cuty.io / Cety.io
+- Shrinkme / AdShrink
+- Paster.so
 
-Provider detection is informational. Fluxus key-system pages are identified as checkpoints.
+## Resolution behavior
 
-## How the Fluxus manual handoff works
-
-1. The resolver follows ordinary public redirects and identifies a Fluxus checkpoint.
-2. In interactive mode, it offers to open that checkpoint in your default browser.
-3. You complete the provider's steps yourself.
-4. Paste the destination URL back into the command window.
-5. The resolver validates that URL and continues following ordinary redirects from it.
-
-The resolver does not complete offers, skip key-system steps, retrieve keys, defeat CAPTCHA/Turnstile, execute page JavaScript, spoof browser/device signals, reuse private session tokens, or evade access controls. If the provider does not expose a destination URL after your manual step, the resolver cannot continue automatically.
-
-## Redirect handling
-
-The resolver follows:
+Baipasser follows:
 - Standard HTTP redirects (Location header)
 - HTML meta-refresh redirects
 - Explicit, statically written JavaScript navigation URLs
 
-It does not execute JavaScript or automate dynamic API/token workflows.
+A known provider returning its own page with HTTP 200 is **not** reported as successfully resolved. The result is marked `provider_checkpoint_required` because a destination was not exposed in the static response. For visible verification/login gates, the result is `human_action_required`.
+
+When a provider checkpoint is detected in interactive mode:
+1. Baipasser offers to open the page in your default browser.
+2. You complete any required steps yourself.
+3. Paste the destination URL you reach.
+4. Baipasser validates that URL and continues following ordinary redirects from it.
+
+If a provider redirects to a different, non-provider destination and that page responds successfully, the resolver reports the destination as resolved while retaining the original provider name.
+
+## Limitations and safety
+
+Baipasser does not execute JavaScript, automate ads/offers, skip key-system checkpoints, defeat CAPTCHA/Turnstile, extract private session tokens, spoof browser/device signals, or evade access controls. Some providers render their destination only after browser-side scripts or manual steps; those links cannot be completed automatically by this resolver.
+
+A normal non-provider page that returns HTTP 200 may still be reported as resolved even if it is not the intended destination. Use the final URL and hop history to verify the result.
 
 ## Requirements
 
