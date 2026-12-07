@@ -139,6 +139,20 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
 
     session = requests.Session()
     session.headers.update({"User-Agent": "Baipasser/0.4 (+public link inspection)"})
+    if lootlabs_destination:
+        session.headers.update({
+            "Referer": "https://loot-reward.com/",
+            "Origin": "https://loot-reward.com",
+        })
+        # Establish ordinary LootLabs session cookies for hosts that require the
+        # documented referrer/session context when serving the decoded file URL.
+        try:
+            warmup = session.get(
+                "https://loot-reward.com/", allow_redirects=False, timeout=timeout
+            )
+            warmup.close()
+        except requests.RequestException:
+            pass
 
     try:
         for _ in range(max_redirects + 1):
