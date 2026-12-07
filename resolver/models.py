@@ -18,6 +18,7 @@ class Resolution:
     status: str
     hops: list[Hop] = field(default_factory=list)
     message: str | None = None
+    candidates: list[dict[str, str]] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -27,4 +28,5 @@ class Resolution:
             "status": self.status,
             "hops": [asdict(hop) for hop in self.hops],
             "message": self.message,
+            "candidates": self.candidates,
         }
