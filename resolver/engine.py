@@ -134,7 +134,7 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
     lootlabs_destination = extract_lootlabs_destination(original_url)
     if lootlabs_destination:
         provider = provider or "lootlabs"
-        current = lootlabs_destination
+        current = validate_public_http_url(lootlabs_destination)
         hops.append(Hop(original_url, None, current))
 
     session = requests.Session()
