@@ -108,6 +108,15 @@ class ResolveFlowTests(unittest.TestCase):
             result = resolve_url(start_url)
         return result
 
+    def test_lockr_http_200_landing_page_is_not_resolved(self):
+        url = "https://lockr.so/some-link"
+        result = self.run_with_responses(
+            url, [http_response(url, html="<html><body>Continue</body></html>")]
+        )
+        self.assertEqual(result.status, "provider_checkpoint_required")
+        self.assertEqual(result.provider, "lockr")
+        self.assertEqual(result.final_url, url)
+
     def test_lootlabs_http_200_landing_page_is_not_resolved(self):
         url = "https://lootlabs.gg/some-link"
         result = self.run_with_responses(
