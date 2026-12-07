@@ -2,10 +2,11 @@ from urllib.parse import urlparse
 
 
 PROVIDERS = {
-    # LootLabs / AdMaven network — domains also recognized by the reference userscript
+    # LootLabs / AdMaven network
     "lootlabs": (
         "lootlabs.gg",
         "links.lootlabs.gg",
+        "loot-reward.com",
         "loot-link.com",
         "loot-links.com",
         "lootlink.org",
