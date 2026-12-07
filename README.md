@@ -1,88 +1,51 @@
 # Baipasser
 
-A Windows-friendly Python CLI for inspecting public redirects and identifying supported link providers.
+A Windows-friendly Python CLI for inspecting public redirects and extracting supported LootLabs destination URLs.
 
-## Launcher
+## LootLabs destination decoding
 
-Run `run.bat` on Windows to open the menu:
-- **Resolve a link** starts an interactive resolver session.
-- **About this tool** explains supported behavior and limitations.
-- **Exit** closes the launcher.
+For `https://loot-reward.com/t?cc=...` links, Baipasser now follows the public-data approach used by the referenced project:
 
-You can also pass a URL directly:
+1. URL-decode and Base64-decode the `cc` parameter, including its double-encoded JSON form.
+2. Read the `link` destination from the JSON payload.
+3. Validate the extracted URL as a public HTTP/HTTPS destination.
+4. Request the destination and follow ordinary HTTP redirects.
+5. If it is a directory listing, display candidate files and detected MIME types.
 
-```bat
-run.bat https://example.com/some-link
-```
+Baipasser reports direct file URLs and directory candidates; it does not automatically download arbitrary files. This keeps the resolver focused on identifying the destination rather than silently saving executable or other files.
 
-## Recognized providers
+## Other providers
 
-Provider recognition is informational; it does not mean the provider can be automatically completed.
+Other recognized providers remain supported by ordinary redirect inspection. Baipasser follows HTTP Location redirects, HTML meta-refresh, literal JavaScript navigation, and browser-rendered navigation on unrecognized short links.
 
-- LootLabs / Loot-link network, including `loot-reward.com` links using the `cc` query parameter
-- Linkvertise
-- Work.ink
-- Lockr
-- Boost.ink / MBoost
-- Fluxus
-- Rekonise
-- Sub2Unlock / Sub2Get
-- Platoboost / Platorelay
-- SocialWolvez
-- AdFoc.us / AdF.ly
-- Cuty.io / Cety.io
-- Shrinkme / AdShrink
-- Paster.so
+A known provider that returns its own HTTP 200 landing page is not marked resolved. It is classified as `provider_checkpoint_required`. Visible verification/login gates are classified as `human_action_required`.
 
-## Resolution behavior
+## Manual checkpoints and limitations
 
-Baipasser follows:
-- Standard HTTP redirects (Location header)
-- HTML meta-refresh redirects
-- Explicit, statically written JavaScript navigation URLs
-- Browser-rendered JavaScript navigation on unrecognized short links, using headless Chromium
+When a provider checkpoint is detected, interactive mode can open it in your browser. Complete any required steps yourself and paste the destination URL. Baipasser does not automate ads/offers, key-system steps, CAPTCHA/Turnstile, private session-token extraction, browser/device spoofing, or access-control evasion.
 
-For an unrecognized link that does not expose a destination in its HTTP response, Baipasser can render the page and observe where ordinary page navigation takes it. It does not click buttons, submit forms, interact with page controls, or solve challenges. Browser requests are restricted to public HTTP/HTTPS destinations. If the page stays on the submitted URL, the result is `no_redirect_found` rather than a false `resolved`.
-
-A known provider returning its own page with HTTP 200 is **not** reported as successfully resolved. This includes LootLabs `loot-reward.com/t?cc=...` URLs. The result is marked `provider_checkpoint_required` when no ordinary destination redirect is exposed. Baipasser does not decode LootLabs checkpoint payloads to skip the provider flow or extract a gated destination. Complete any required steps yourself, then paste the destination URL into the manual handoff.
-
-For visible verification/login gates, the result is `human_action_required`.
-
-When a provider checkpoint is detected in interactive mode:
-1. Baipasser offers to open the page in your default browser.
-2. You complete any required steps yourself.
-3. Paste the destination URL you reach.
-4. Baipasser validates that URL and continues following ordinary redirects from it.
-
-If a provider redirects to a different, non-provider destination and that page responds successfully, the resolver reports the destination as resolved while retaining the original provider name.
-
-## Limitations and safety
-
-Baipasser executes page JavaScript only inside the isolated headless Chromium inspection used for ordinary navigation on unrecognized domains. It does not click controls, submit forms, automate ads/offers, skip key-system checkpoints, defeat CAPTCHA/Turnstile, extract private session tokens, spoof browser/device signals, or evade access controls. Some providers render their destination only after browser-side scripts or manual steps; those links cannot be completed automatically by this resolver.
-
-A page that stays on its original URL is reported as `no_redirect_found`, not `resolved`. A destination is reported as resolved only after an observed HTTP, static, or browser-rendered navigation to a different non-provider URL. Always review the final URL and hop history.
+A page that stays on its original URL is reported as `no_redirect_found`, not `resolved`. LootLabs directory pages return `directory_listing` with candidate file URLs. JSON output includes the same candidate list.
 
 ## Requirements
 
 - Python 3.10+
 - `requests`
-- `playwright` and its Chromium browser (the Windows launcher installs Chromium)
+- `playwright` and Chromium for ordinary browser-rendered navigation
 
 ## Install
 
 ```bat
 py -3 -m pip install -r requirements.txt
+py -3 -m playwright install chromium
 ```
 
-## CLI options
+## Usage
 
 ```bat
-py -3 main.py https://example.com/some-link
-py -3 main.py https://example.com/some-link --max-redirects 5 --timeout 12
-py -3 main.py https://example.com/some-link --json
+run.bat
+run.bat https://loot-reward.com/t?cc=...
+py -3 main.py https://loot-reward.com/t?cc=... --json
 py -3 main.py https://example.com/some-link --no-interactive
 ```
 
-JSON mode never prompts for manual checkpoint input. Use `--no-interactive` to keep a normal terminal run non-interactive.
-
-Statuses include `resolved`, `no_redirect_found`, `http_error`, `human_action_required`, and `provider_checkpoint_required`.
+Statuses include `resolved`, `directory_listing`, `no_redirect_found`, `http_error`, `human_action_required`, and `provider_checkpoint_required`.
