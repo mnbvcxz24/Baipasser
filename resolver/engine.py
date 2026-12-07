@@ -13,20 +13,20 @@ from .safety import validate_public_http_url
 
 REDIRECT_CODES = {301, 302, 303, 307, 308}
 HUMAN_GATE_PATTERNS = (
-    r"verify\s+you\s+are\s+human",
-    r"human\s+verification\s+(?:required| is required)",
-    r"complete\s+(?:the\s+)?(?:security\s+)?(?:check|verification|task|offer)",
-    r"sign\s+in\s+to\s+continue",
-    r"log\s+in\s+to\s+continue",
-    r"checking\s+your\s+browser\s+before\s+accessing",
-    r"please\s+confirm\s+you\s+are\s+not\s+a\s+robot",
-    r"security\s+challenge\s+(?:required|in progress)",
+    r"verify\\s+you\\s+are\\s+human",
+    r"human\\s+verification\\s+(?:required| is required)",
+    r"complete\\s+(?:the\\s+)?(?:security\\s+)?(?:check|verification|task|offer)",
+    r"sign\\s+in\\s+to\\s+continue",
+    r"log\\s+in\\s+to\\s+continue",
+    r"checking\\s+your\\s+browser\\s+before\\s+accessing",
+    r"please\\s+confirm\\s+you\\s+are\\s+not\\s+a\\s+robot",
+    r"security\\s+challenge\\s+(?:required|in progress)",
 )
 FLUXUS_CHECKPOINT_PATTERNS = (
-    r"key\s*system",
+    r"key\\s*system",
     r"checkpoint",
-    r"get\s+(?:your\s+)?key",
-    r"complete\s+(?:the\s+)?(?:steps|tasks|offers)",
+    r"get\\s+(?:your\\s+)?key",
+    r"complete\\s+(?:the\\s+)?(?:steps|tasks|offers)",
 )
 
 
@@ -63,27 +63,32 @@ class _PageParser(HTMLParser):
             self.parts.append(data)
 
 
-def _extract_static_redirect(response: requests.Response) -> str | None:
-    """Read explicit literal redirects; never execute page JavaScript."""
-    content_type = response.headers.get("content-type", "").lower()
-    if "text/html" not in content_type:
+def _parse_page(response: requests.Response) -> _PageParser | None:
+    if "text/html" not in response.headers.get("content-type", "").lower():
         return None
-
     parser = _PageParser()
     try:
         parser.feed(response.text[:200_000])
     except Exception:
         return None
+    return parser
+
+
+def _extract_static_redirect(response: requests.Response) -> str | None:
+    """Read explicit literal redirects; never execute page JavaScript."""
+    parser = _parse_page(response)
+    if parser is None:
+        return None
 
     if parser.meta_refresh:
-        match = re.search(r"url\s*=\s*['\"]?([^;'\"]+)['\"]?", parser.meta_refresh, re.I)
+        match = re.search(r"url\\s*=\\s*['\\"]?([^;'\\"]+)['\\"]?", parser.meta_refresh, re.I)
         if match:
             return match.group(1).strip()
 
     patterns = (
-        r"(?:window\.)?location\.href\s*=\s*['\"]([^'\"]+)['\"]",
-        r"(?:window\.)?location\.assign\(\s*['\"]([^'\"]+)['\"]\s*\)",
-        r"(?:window\.)?location\.replace\(\s*['\"]([^'\"]+)['\"]\s*\)",
+        r"(?:window\\.)?location\\.href\\s*=\\s*['\\"]([^'\\"]+)['\\"]",
+        r"(?:window\\.)?location\\.assign\\(\\s*['\\"]([^'\\"]+)['\\"]\\s*\\)",
+        r"(?:window\\.)?location\\.replace\\(\\s*['\\"]([^'\\"]+)['\\"]\\s*\\)",
     )
     for script in parser.script_parts:
         for pattern in patterns:
@@ -94,14 +99,10 @@ def _extract_static_redirect(response: requests.Response) -> str | None:
 
 
 def _visible_text(response: requests.Response) -> str:
-    if "text/html" not in response.headers.get("content-type", "").lower():
+    parser = _parse_page(response)
+    if parser is None:
         return ""
-    parser = _PageParser()
-    try:
-        parser.feed(response.text[:200_000])
-    except Exception:
-        return ""
-    return re.sub(r"\s+", " ", " ".join(parser.parts)).strip().lower()
+    return re.sub(r"\\s+", " ", " ".join(parser.parts)).strip().lower()
 
 
 def _looks_like_human_gate(response: requests.Response) -> bool:
@@ -125,7 +126,7 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
     provider = detect_provider(current)
     hops: list[Hop] = []
     session = requests.Session()
-    session.headers.update({"User-Agent": "UniversalLinkResolver/0.2 (+ordinary HTTP inspection)"})
+    session.headers.update({"User-Agent": "Baipasser/0.3 (+ordinary HTTP inspection)"})
 
     try:
         for _ in range(max_redirects + 1):
@@ -141,14 +142,35 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
             hops.append(Hop(current, response.status_code, location))
 
             if response.status_code in REDIRECT_CODES and location:
-                next_url = urljoin(current, location)
+                next_url = validate_public_http_url(urljoin(current, location))
                 response.close()
-                current = validate_public_http_url(next_url)
+                current = next_url
                 if provider is None:
                     provider = detect_provider(current)
                 continue
 
             visible_text = _visible_text(response)
+
+            # A Fluxus page can be a client-rendered key checkpoint even when its
+            # static HTML does not contain readable checkpoint text.
+            if detect_provider(current) == "fluxus" and response.ok:
+                response.close()
+                detail = (
+                    "Fluxus checkpoint text detected."
+                    if _looks_like_fluxus_checkpoint("fluxus", visible_text)
+                    else "Fluxus returned a browser-rendered key-system page; no destination was present in the static response."
+                )
+                return Resolution(
+                    url, provider or "fluxus", current, "provider_checkpoint_required", hops,
+                    detail + " Open it in your browser and complete any required steps manually. Baipasser does not automate checkpoints or extract keys.",
+                )
+
+            if _looks_like_human_gate(response):
+                response.close()
+                return Resolution(
+                    url, provider, current, "human_action_required", hops,
+                    "Visible page text indicates verification or another human action. No gate was automated.",
+                )
 
             static_redirect = _extract_static_redirect(response)
             if static_redirect:
@@ -160,32 +182,18 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
                     provider = detect_provider(current)
                 continue
 
-            # Classify a Fluxus key checkpoint before generic "complete the task"
-            # wording can classify the same page as a generic human gate.
-            # Fluxus pages often render their checkpoint with client-side code.
-            # A static HTTP fetch can therefore return a successful page without
-            # exposing checkpoint text or its eventual destination. Do not report
-            # that unchanged provider page as a successfully resolved link.
-            if (provider == "fluxus" or detect_provider(current) == "fluxus") and response.ok:
-                response.close()
-                detail = (
-                    "Fluxus checkpoint text detected."
-                    if _looks_like_fluxus_checkpoint(provider, visible_text)
-                    else "Fluxus returned a page that requires browser-side inspection; its destination was not present in the static response."
-                )
-                return Resolution(
-                    url, "fluxus", current, "provider_checkpoint_required", hops,
-                    detail + " Open the page in your browser and complete any required steps manually. This resolver does not automate checkpoints or extract keys.",
-                )
-
-            if _looks_like_human_gate(response):
+            # A known shortener/locker returning its own landing page is not a
+            # successful resolution, even when the HTTP status is 200.
+            if detect_provider(current) is not None and response.ok:
+                current_provider = detect_provider(current)
                 response.close()
                 return Resolution(
-                    url, provider, current, "human_action_required", hops,
-                    "Visible page text indicates verification or another human action. No gate was automated.",
+                    url, provider or current_provider, current,
+                    "provider_checkpoint_required", hops,
+                    f"{current_provider} returned a provider page without exposing a static destination URL. Open it in your browser and complete any required steps manually, then paste the resulting destination URL. No checkpoint or offer was automated.",
                 )
 
-            final_url = response.url
+            final_url = response.url or current
             status = "resolved" if response.ok else "http_error"
             message = None if response.ok else f"Server returned HTTP {response.status_code}."
             response.close()
