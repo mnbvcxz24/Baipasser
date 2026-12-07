@@ -17,9 +17,9 @@ run.bat https://example.com/some-link
 
 ## Recognized providers
 
-Provider recognition is informational; it does not mean the provider can be automatically completed. The recognized Linkvertise, LootLabs, Work.ink, and Lockr domains include the domains listed by the BypassLinks reference userscript.
+Provider recognition is informational; it does not mean the provider can be automatically completed.
 
-- LootLabs / Loot-link network
+- LootLabs / Loot-link network, including `loot-reward.com` links using the `cc` query parameter
 - Linkvertise
 - Work.ink
 - Lockr
@@ -44,7 +44,9 @@ Baipasser follows:
 
 For an unrecognized link that does not expose a destination in its HTTP response, Baipasser can render the page and observe where ordinary page navigation takes it. It does not click buttons, submit forms, interact with page controls, or solve challenges. Browser requests are restricted to public HTTP/HTTPS destinations. If the page stays on the submitted URL, the result is `no_redirect_found` rather than a false `resolved`.
 
-A known provider returning its own page with HTTP 200 is **not** reported as successfully resolved. The result is marked `provider_checkpoint_required` because a destination was not exposed in the static response. For visible verification/login gates, the result is `human_action_required`.
+A known provider returning its own page with HTTP 200 is **not** reported as successfully resolved. This includes LootLabs `loot-reward.com/t?cc=...` URLs. The result is marked `provider_checkpoint_required` when no ordinary destination redirect is exposed. Baipasser does not decode LootLabs checkpoint payloads to skip the provider flow or extract a gated destination. Complete any required steps yourself, then paste the destination URL into the manual handoff.
+
+For visible verification/login gates, the result is `human_action_required`.
 
 When a provider checkpoint is detected in interactive mode:
 1. Baipasser offers to open the page in your default browser.
@@ -56,7 +58,7 @@ If a provider redirects to a different, non-provider destination and that page r
 
 ## Limitations and safety
 
-Baipasser executes page JavaScript only inside the isolated Chromium inspection used for ordinary navigation on unrecognized domains. It does not click controls, submit forms, automate ads/offers, skip key-system checkpoints, defeat CAPTCHA/Turnstile, extract private session tokens, spoof browser/device signals, or evade access controls. Some providers render their destination only after browser-side scripts or manual steps; those links cannot be completed automatically by this resolver.
+Baipasser executes page JavaScript only inside the isolated headless Chromium inspection used for ordinary navigation on unrecognized domains. It does not click controls, submit forms, automate ads/offers, skip key-system checkpoints, defeat CAPTCHA/Turnstile, extract private session tokens, spoof browser/device signals, or evade access controls. Some providers render their destination only after browser-side scripts or manual steps; those links cannot be completed automatically by this resolver.
 
 A page that stays on its original URL is reported as `no_redirect_found`, not `resolved`. A destination is reported as resolved only after an observed HTTP, static, or browser-rendered navigation to a different non-provider URL. Always review the final URL and hop history.
 
