@@ -94,7 +94,6 @@ class ResolveFlowTests(unittest.TestCase):
         session.headers = {}
         session.get.side_effect = responses
         with patch("resolver.engine.validate_public_http_url", side_effect=lambda value: value), \
-             patch("resolver.lootlabs.validate_public_http_url", side_effect=lambda value: value), \
              patch("resolver.engine.requests.Session", return_value=session):
             return resolve_url(start_url)
 
