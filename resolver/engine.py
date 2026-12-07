@@ -13,20 +13,20 @@ from .safety import validate_public_http_url
 
 REDIRECT_CODES = {301, 302, 303, 307, 308}
 HUMAN_GATE_PATTERNS = (
-    r"verify\\s+you\\s+are\\s+human",
-    r"human\\s+verification\\s+(?:required| is required)",
-    r"complete\\s+(?:the\\s+)?(?:security\\s+)?(?:check|verification|task|offer)",
-    r"sign\\s+in\\s+to\\s+continue",
-    r"log\\s+in\\s+to\\s+continue",
-    r"checking\\s+your\\s+browser\\s+before\\s+accessing",
-    r"please\\s+confirm\\s+you\\s+are\\s+not\\s+a\\s+robot",
-    r"security\\s+challenge\\s+(?:required|in progress)",
+    r"verify\s+you\s+are\s+human",
+    r"human\s+verification\s+(?:required| is required)",
+    r"complete\s+(?:the\s+)?(?:security\s+)?(?:check|verification|task|offer)",
+    r"sign\s+in\s+to\s+continue",
+    r"log\s+in\s+to\s+continue",
+    r"checking\s+your\s+browser\s+before\s+accessing",
+    r"please\s+confirm\s+you\s+are\s+not\s+a\s+robot",
+    r"security\s+challenge\s+(?:required|in progress)",
 )
 FLUXUS_CHECKPOINT_PATTERNS = (
-    r"key\\s*system",
+    r"key\s*system",
     r"checkpoint",
-    r"get\\s+(?:your\\s+)?key",
-    r"complete\\s+(?:the\\s+)?(?:steps|tasks|offers)",
+    r"get\s+(?:your\s+)?key",
+    r"complete\s+(?:the\s+)?(?:steps|tasks|offers)",
 )
 
 
@@ -81,14 +81,14 @@ def _extract_static_redirect(response: requests.Response) -> str | None:
         return None
 
     if parser.meta_refresh:
-        match = re.search(r"url\\s*=\\s*['\\"]?([^;'\\"]+)['\\"]?", parser.meta_refresh, re.I)
+        match = re.search(r"url\s*=\s*['\"]?([^;'\"]+)['\"]?", parser.meta_refresh, re.I)
         if match:
             return match.group(1).strip()
 
     patterns = (
-        r"(?:window\\.)?location\\.href\\s*=\\s*['\\"]([^'\\"]+)['\\"]",
-        r"(?:window\\.)?location\\.assign\\(\\s*['\\"]([^'\\"]+)['\\"]\\s*\\)",
-        r"(?:window\\.)?location\\.replace\\(\\s*['\\"]([^'\\"]+)['\\"]\\s*\\)",
+        r"(?:window\.)?location\.href\s*=\s*['\"]([^'\"]+)['\"]",
+        r"(?:window\.)?location\.assign\(\s*['\"]([^'\"]+)['\"]\s*\)",
+        r"(?:window\.)?location\.replace\(\s*['\"]([^'\"]+)['\"]\s*\)",
     )
     for script in parser.script_parts:
         for pattern in patterns:
@@ -102,7 +102,7 @@ def _visible_text(response: requests.Response) -> str:
     parser = _parse_page(response)
     if parser is None:
         return ""
-    return re.sub(r"\\s+", " ", " ".join(parser.parts)).strip().lower()
+    return re.sub(r"\s+", " ", " ".join(parser.parts)).strip().lower()
 
 
 def _looks_like_human_gate(response: requests.Response) -> bool:
