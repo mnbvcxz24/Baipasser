@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-title Universal Link Resolver
+title Baipasser
 cd /d "%~dp0"
 color 0B
 mode con: cols=88 lines=30 >nul 2>nul
@@ -12,7 +12,7 @@ cls
 echo.
 echo  ============================================================================
 echo.
-echo    UNIVERSAL LINK RESOLVER
+echo    BAIPASSER
 echo    Public redirect inspection ^| Manual checkpoint handoff
 echo.
 echo  ============================================================================
@@ -33,7 +33,7 @@ goto :menu
 :about
 cls
 echo.
-echo  UNIVERSAL LINK RESOLVER
+echo  BAIPASSER
 echo.
 echo  - Follows ordinary public HTTP redirects.
 echo  - Detects supported link providers.
