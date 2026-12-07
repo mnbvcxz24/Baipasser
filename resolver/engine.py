@@ -8,6 +8,7 @@ import requests
 
 from .errors import InvalidURL, RedirectLimitExceeded, ResolverError
 from .browser import inspect_browser_navigation
+from .lootlabs import extract_directory_files, extract_lootlabs_destination
 from .models import Hop, Resolution
 from .providers import detect_provider
 from .safety import validate_public_http_url
@@ -123,15 +124,25 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
     if timeout <= 0 or timeout > 120:
         raise InvalidURL("timeout must be greater than 0 and no more than 120 seconds.")
 
-    current = validate_public_http_url(url)
-    provider = detect_provider(current)
+    original_url = validate_public_http_url(url)
+    provider = detect_provider(original_url)
+    current = original_url
     hops: list[Hop] = []
+
+    # LootLabs' loot-reward.com/t?cc= links contain a Base64-encoded JSON
+    # destination. Decode that public parameter before making a network request.
+    lootlabs_destination = extract_lootlabs_destination(original_url)
+    if lootlabs_destination:
+        provider = provider or "lootlabs"
+        current = lootlabs_destination
+        hops.append(Hop(original_url, None, current))
+
     session = requests.Session()
-    session.headers.update({"User-Agent": "Baipasser/0.3 (+ordinary HTTP inspection)"})
+    session.headers.update({"User-Agent": "Baipasser/0.4 (+public link inspection)"})
 
     try:
         for _ in range(max_redirects + 1):
-            validate_public_http_url(current)
+            current = validate_public_http_url(current)
             try:
                 response = session.get(
                     current, allow_redirects=False, timeout=timeout, stream=False
@@ -162,8 +173,6 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
 
             visible_text = _visible_text(response)
 
-            # A Fluxus page can be a client-rendered key checkpoint even when its
-            # static HTML does not contain readable checkpoint text.
             if detect_provider(current) == "fluxus" and response.ok:
                 response.close()
                 detail = (
@@ -183,8 +192,6 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
                     "Visible page text indicates verification or another human action. No gate was automated.",
                 )
 
-            # A known shortener/locker returning its own landing page is not a
-            # successful resolution, even when the HTTP status is 200.
             if detect_provider(current) is not None and response.ok:
                 current_provider = detect_provider(current)
                 response.close()
@@ -197,6 +204,8 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
             final_url = response.url or current
             response_ok = response.ok
             response_status = response.status_code
+            content_type = response.headers.get("content-type", "").lower()
+            page_text = response.text if "text/html" in content_type else ""
             response.close()
 
             if not response_ok:
@@ -205,18 +214,23 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
                     f"Server returned HTTP {response_status}.",
                 )
 
-            # A different, non-provider URL reached through an observed HTTP or
-            # static redirect is already a real destination.
-            if current != url and detect_provider(current) is None:
+            # The LootLabs reference tool also recognizes ordinary web-index pages.
+            # Report candidate files without downloading or executing them.
+            if provider == "lootlabs" and page_text:
+                candidates = extract_directory_files(page_text, final_url)
+                if candidates:
+                    return Resolution(
+                        url, provider, final_url, "directory_listing", hops,
+                        "LootLabs destination is a directory listing. Select a listed file URL; Baipasser does not download files automatically.",
+                        candidates,
+                    )
+
+            if current != original_url and detect_provider(current) is None:
                 return Resolution(
                     url, provider, final_url, "resolved", hops,
-                    "Destination reached through ordinary HTTP or static navigation.",
+                    "Destination reached through decoded LootLabs data, HTTP redirect, or static navigation.",
                 )
 
-            # For unrecognized links, render the page in an isolated headless
-            # browser to observe ordinary JavaScript-driven navigation. Never
-            # run this fallback on known lockers/key systems, and never click,
-            # submit, or interact with a checkpoint.
             if detect_provider(current) is None:
                 browser_url, browser_hops, browser_text, browser_error = (
                     inspect_browser_navigation(current, timeout=timeout)
