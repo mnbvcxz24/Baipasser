@@ -1,10 +1,12 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from resolver.engine import (
     _extract_static_redirect,
     _looks_like_human_gate,
     _looks_like_fluxus_checkpoint,
+    resolve_url,
 )
 
 
@@ -12,6 +14,17 @@ def response(html: str):
     return SimpleNamespace(
         headers={"content-type": "text/html; charset=utf-8"},
         text=html,
+    )
+
+
+def http_response(url: str, *, status: int = 200, headers=None, html: str = ""):
+    return SimpleNamespace(
+        url=url,
+        status_code=status,
+        ok=200 <= status < 400,
+        headers={"content-type": "text/html; charset=utf-8", **(headers or {})},
+        text=html,
+        close=Mock(),
     )
 
 
@@ -52,6 +65,64 @@ class DetectionTests(unittest.TestCase):
     def test_ignores_non_html_response(self):
         page = SimpleNamespace(headers={"content-type": "application/json"}, text="verify you are human")
         self.assertFalse(_looks_like_human_gate(page))
+
+
+class ResolveFlowTests(unittest.TestCase):
+    def run_with_responses(self, start_url, responses):
+        session = Mock()
+        session.headers = {}
+        session.get.side_effect = responses
+        with patch("resolver.engine.validate_public_http_url", side_effect=lambda value: value), \
+             patch("resolver.engine.requests.Session", return_value=session):
+            result = resolve_url(start_url)
+        return result
+
+    def test_lootlabs_http_200_landing_page_is_not_resolved(self):
+        url = "https://lootlabs.gg/some-link"
+        result = self.run_with_responses(
+            url, [http_response(url, html="<html><body>Continue</body></html>")]
+        )
+        self.assertEqual(result.status, "provider_checkpoint_required")
+        self.assertEqual(result.provider, "lootlabs")
+        self.assertEqual(result.final_url, url)
+
+    def test_fluxus_checkpoint_without_visible_copy_is_not_resolved(self):
+        url = "https://flux.li/some-link"
+        result = self.run_with_responses(
+            url, [http_response(url, html="<html><body><div id='app'></div></body></html>")]
+        )
+        self.assertEqual(result.status, "provider_checkpoint_required")
+        self.assertEqual(result.provider, "fluxus")
+
+    def test_redirect_from_provider_to_destination_is_resolved(self):
+        start = "https://lootlabs.gg/some-link"
+        destination = "https://example.org/final"
+        result = self.run_with_responses(
+            start,
+            [
+                http_response(start, status=302, headers={"Location": destination}),
+                http_response(destination, html="<html><body>Destination</body></html>"),
+            ],
+        )
+        self.assertEqual(result.status, "resolved")
+        self.assertEqual(result.final_url, destination)
+        self.assertEqual(result.provider, "lootlabs")
+        self.assertEqual(len(result.hops), 2)
+
+    def test_generic_human_gate_is_not_resolved(self):
+        url = "https://example.org/check"
+        result = self.run_with_responses(
+            url, [http_response(url, html="<h1>Please verify you are human</h1>")]
+        )
+        self.assertEqual(result.status, "human_action_required")
+
+    def test_non_provider_page_can_resolve_normally(self):
+        url = "https://example.org/page"
+        result = self.run_with_responses(
+            url, [http_response(url, html="<html><body>Normal page</body></html>")]
+        )
+        self.assertEqual(result.status, "resolved")
+        self.assertEqual(result.final_url, url)
 
 
 if __name__ == "__main__":
