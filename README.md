@@ -56,9 +56,9 @@ If a provider redirects to a different, non-provider destination and that page r
 
 ## Limitations and safety
 
-Baipasser does not execute JavaScript, automate ads/offers, skip key-system checkpoints, defeat CAPTCHA/Turnstile, extract private session tokens, spoof browser/device signals, or evade access controls. Some providers render their destination only after browser-side scripts or manual steps; those links cannot be completed automatically by this resolver.
+Baipasser executes page JavaScript only inside the isolated Chromium inspection used for ordinary navigation on unrecognized domains. It does not click controls, submit forms, automate ads/offers, skip key-system checkpoints, defeat CAPTCHA/Turnstile, extract private session tokens, spoof browser/device signals, or evade access controls. Some providers render their destination only after browser-side scripts or manual steps; those links cannot be completed automatically by this resolver.
 
-A normal non-provider page that returns HTTP 200 may still be reported as resolved even if it is not the intended destination. Use the final URL and hop history to verify the result.
+A page that stays on its original URL is reported as `no_redirect_found`, not `resolved`. A destination is reported as resolved only after an observed HTTP, static, or browser-rendered navigation to a different non-provider URL. Always review the final URL and hop history.
 
 ## Requirements
 
