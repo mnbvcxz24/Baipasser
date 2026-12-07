@@ -79,6 +79,7 @@ class ProviderDomainTests(unittest.TestCase):
             "https://workink.net/123": "work.ink",
             "https://lootlabs.gg/123": "lootlabs",
             "https://links.lootlabs.gg/123": "lootlabs",
+            "https://loot-reward.com/t?cc=eyJ0ZXN0IjoxfQ": "lootlabs",
             "https://loot-link.com/123": "lootlabs",
             "https://lootdest.org/123": "lootlabs",
             "https://lootdest.com/123": "lootlabs",
@@ -97,6 +98,7 @@ class ProviderDomainTests(unittest.TestCase):
         self.assertEqual(detect_provider("https://links.lockr.so/a"), "lockr")
         self.assertIsNone(detect_provider("https://notlockr.so/a"))
         self.assertIsNone(detect_provider("https://lockr.so.example.org/a"))
+        self.assertIsNone(detect_provider("https://loot-reward.com.example.org/t?cc=x"))
 
 
 class ResolveFlowTests(unittest.TestCase):
@@ -108,6 +110,15 @@ class ResolveFlowTests(unittest.TestCase):
              patch("resolver.engine.requests.Session", return_value=session):
             result = resolve_url(start_url)
         return result
+
+    def test_loot_reward_cc_landing_page_is_not_reported_as_resolved(self):
+        url = "https://loot-reward.com/t?cc=eyJ0ZXN0IjoxfQ"
+        result = self.run_with_responses(
+            url, [http_response(url, html="<html><body>Continue</body></html>")]
+        )
+        self.assertEqual(result.status, "provider_checkpoint_required")
+        self.assertEqual(result.provider, "lootlabs")
+        self.assertEqual(result.final_url, url)
 
     def test_lockr_http_200_landing_page_is_not_resolved(self):
         url = "https://lockr.so/some-link"
