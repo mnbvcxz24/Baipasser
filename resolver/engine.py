@@ -205,11 +205,19 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
                     f"Server returned HTTP {response_status}.",
                 )
 
+            # A different, non-provider URL reached through an observed HTTP or
+            # static redirect is already a real destination.
+            if current != url and detect_provider(current) is None:
+                return Resolution(
+                    url, provider, final_url, "resolved", hops,
+                    "Destination reached through ordinary HTTP or static navigation.",
+                )
+
             # For unrecognized links, render the page in an isolated headless
             # browser to observe ordinary JavaScript-driven navigation. Never
             # run this fallback on known lockers/key systems, and never click,
             # submit, or interact with a checkpoint.
-            if provider is None and detect_provider(current) is None:
+            if detect_provider(current) is None:
                 browser_url, browser_hops, browser_text, browser_error = (
                     inspect_browser_navigation(current, timeout=timeout)
                 )
