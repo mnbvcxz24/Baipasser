@@ -149,6 +149,16 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
                     provider = detect_provider(current)
                 continue
 
+            static_redirect = _extract_static_redirect(response)
+            if static_redirect:
+                next_url = validate_public_http_url(urljoin(current, static_redirect))
+                hops[-1].location = next_url
+                response.close()
+                current = next_url
+                if provider is None:
+                    provider = detect_provider(current)
+                continue
+
             visible_text = _visible_text(response)
 
             # A Fluxus page can be a client-rendered key checkpoint even when its
@@ -171,16 +181,6 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
                     url, provider, current, "human_action_required", hops,
                     "Visible page text indicates verification or another human action. No gate was automated.",
                 )
-
-            static_redirect = _extract_static_redirect(response)
-            if static_redirect:
-                next_url = validate_public_http_url(urljoin(current, static_redirect))
-                hops[-1].location = next_url
-                response.close()
-                current = next_url
-                if provider is None:
-                    provider = detect_provider(current)
-                continue
 
             # A known shortener/locker returning its own landing page is not a
             # successful resolution, even when the HTTP status is 200.
