@@ -2,7 +2,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from resolver.providers import detect_provider\nfrom resolver.engine import (
+from resolver.providers import detect_provider
+from resolver.engine import (
     _extract_static_redirect,
     _looks_like_human_gate,
     _looks_like_fluxus_checkpoint,
