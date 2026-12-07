@@ -17,11 +17,12 @@ run.bat https://example.com/some-link
 
 ## Recognized providers
 
-Provider recognition is informational; it does not mean the provider can be automatically completed.
+Provider recognition is informational; it does not mean the provider can be automatically completed. The recognized Linkvertise, LootLabs, Work.ink, and Lockr domains include the domains listed by the BypassLinks reference userscript.
 
 - LootLabs / Loot-link network
 - Linkvertise
 - Work.ink
+- Lockr
 - Boost.ink / MBoost
 - Fluxus
 - Rekonise
