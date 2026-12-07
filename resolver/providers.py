@@ -2,7 +2,7 @@ from urllib.parse import urlparse
 
 
 PROVIDERS = {
-    # LootLabs / AdMaven network — many mirror domains
+    # LootLabs / AdMaven network — domains also recognized by the reference userscript
     "lootlabs": (
         "lootlabs.gg",
         "links.lootlabs.gg",
@@ -35,6 +35,10 @@ PROVIDERS = {
     "work.ink": (
         "work.ink",
         "workink.net",
+    ),
+    # Lockr
+    "lockr": (
+        "lockr.so",
     ),
     # Boost.ink / MBoost network
     "boost.ink": (
