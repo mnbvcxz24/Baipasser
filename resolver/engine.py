@@ -7,6 +7,7 @@ from urllib.parse import urljoin
 import requests
 
 from .errors import InvalidURL, RedirectLimitExceeded, ResolverError
+from .browser import inspect_browser_navigation
 from .models import Hop, Resolution
 from .providers import detect_provider
 from .safety import validate_public_http_url
@@ -194,10 +195,54 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
                 )
 
             final_url = response.url or current
-            status = "resolved" if response.ok else "http_error"
-            message = None if response.ok else f"Server returned HTTP {response.status_code}."
+            response_ok = response.ok
+            response_status = response.status_code
             response.close()
-            return Resolution(url, provider, final_url, status, hops, message)
+
+            if not response_ok:
+                return Resolution(
+                    url, provider, final_url, "http_error", hops,
+                    f"Server returned HTTP {response_status}.",
+                )
+
+            # For unrecognized links, render the page in an isolated headless
+            # browser to observe ordinary JavaScript-driven navigation. Never
+            # run this fallback on known lockers/key systems, and never click,
+            # submit, or interact with a checkpoint.
+            if provider is None and detect_provider(current) is None:
+                browser_url, browser_hops, browser_text, browser_error = (
+                    inspect_browser_navigation(current, timeout=timeout)
+                )
+                if browser_hops:
+                    hops.extend(browser_hops)
+                if browser_text and any(
+                    re.search(pattern, browser_text) for pattern in HUMAN_GATE_PATTERNS
+                ):
+                    return Resolution(
+                        url, provider, browser_url or current, "human_action_required",
+                        hops, "The rendered page requires a human action. Baipasser did not interact with the page.",
+                    )
+                if browser_url and browser_url.rstrip("/") != current.rstrip("/"):
+                    if detect_provider(browser_url):
+                        return Resolution(
+                            url, detect_provider(browser_url), browser_url,
+                            "provider_checkpoint_required", hops,
+                            "Navigation reached a recognized provider page. Complete any required steps manually; no checkpoint or offer was automated.",
+                        )
+                    return Resolution(
+                        url, provider, browser_url, "resolved", hops,
+                        "Destination found through ordinary browser-rendered navigation.",
+                    )
+                detail = browser_error or "No destination redirect was exposed."
+                return Resolution(
+                    url, provider, final_url, "no_redirect_found", hops,
+                    detail + " The page stayed on the submitted URL; it is not reported as resolved.",
+                )
+
+            return Resolution(
+                url, provider, final_url, "no_redirect_found", hops,
+                "The page returned successfully but did not expose a destination redirect. It is not reported as resolved.",
+            )
 
         raise RedirectLimitExceeded(f"More than {max_redirects} redirects.")
     except ResolverError:
