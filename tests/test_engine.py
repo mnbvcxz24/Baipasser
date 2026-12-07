@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from resolver.providers import detect_provider
+from resolver.models import Hop
 from resolver.engine import (
     _extract_static_redirect,
     _looks_like_human_gate,
@@ -173,13 +174,29 @@ class ResolveFlowTests(unittest.TestCase):
         )
         self.assertEqual(result.status, "human_action_required")
 
-    def test_non_provider_page_can_resolve_normally(self):
+    @patch("resolver.engine.inspect_browser_navigation")
+    def test_same_page_without_navigation_is_not_reported_as_resolved(self, browser):
         url = "https://example.org/page"
+        browser.return_value = (url, [], "normal page", None)
         result = self.run_with_responses(
             url, [http_response(url, html="<html><body>Normal page</body></html>")]
         )
-        self.assertEqual(result.status, "resolved")
+        self.assertEqual(result.status, "no_redirect_found")
         self.assertEqual(result.final_url, url)
+
+    @patch("resolver.engine.inspect_browser_navigation")
+    def test_browser_rendered_javascript_navigation_resolves_destination(self, browser):
+        url = "https://short.example.org/abc"
+        destination = "https://destination.example.net/page"
+        browser.return_value = (
+            destination, [Hop(url, 200, None), Hop(destination, 200, None)],
+            "destination page", None,
+        )
+        result = self.run_with_responses(
+            url, [http_response(url, html="<html><body><div id='app'></div></body></html>")]
+        )
+        self.assertEqual(result.status, "resolved")
+        self.assertEqual(result.final_url, destination)
 
 
 if __name__ == "__main__":
