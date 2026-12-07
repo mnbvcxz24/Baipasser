@@ -2,7 +2,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from resolver.engine import (
+from resolver.providers import detect_provider\nfrom resolver.engine import (
     _extract_static_redirect,
     _looks_like_human_gate,
     _looks_like_fluxus_checkpoint,
@@ -65,6 +65,36 @@ class DetectionTests(unittest.TestCase):
     def test_ignores_non_html_response(self):
         page = SimpleNamespace(headers={"content-type": "application/json"}, text="verify you are human")
         self.assertFalse(_looks_like_human_gate(page))
+
+
+class ProviderDomainTests(unittest.TestCase):
+    def test_reference_userscript_domains_are_recognized(self):
+        cases = {
+            "https://linkvertise.com/123": "linkvertise",
+            "https://linkvertise.net/123": "linkvertise",
+            "https://link-to.net/123": "linkvertise",
+            "https://work.ink/123": "work.ink",
+            "https://workink.net/123": "work.ink",
+            "https://lootlabs.gg/123": "lootlabs",
+            "https://links.lootlabs.gg/123": "lootlabs",
+            "https://loot-link.com/123": "lootlabs",
+            "https://lootdest.org/123": "lootlabs",
+            "https://lootdest.com/123": "lootlabs",
+            "https://lootdest.info/123": "lootlabs",
+            "https://lootlinks.co/123": "lootlabs",
+            "https://lockr.so/123": "lockr",
+            "https://rekonise.com/123": "rekonise",
+            "https://boost.ink/123": "boost.ink",
+            "https://sub2unlock.com/123": "sub2unlock",
+        }
+        for url, expected in cases.items():
+            with self.subTest(url=url):
+                self.assertEqual(detect_provider(url), expected)
+
+    def test_provider_domains_match_subdomains_but_not_lookalikes(self):
+        self.assertEqual(detect_provider("https://links.lockr.so/a"), "lockr")
+        self.assertIsNone(detect_provider("https://notlockr.so/a"))
+        self.assertIsNone(detect_provider("https://lockr.so.example.org/a"))
 
 
 class ResolveFlowTests(unittest.TestCase):
