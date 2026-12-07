@@ -1,53 +1,9 @@
 from __future__ import annotations
 
-import base64
-import json
 import re
 from html.parser import HTMLParser
 from mimetypes import guess_type
-from urllib.parse import parse_qs, unquote, urljoin, urlparse
-
-from .errors import InvalidURL
-from .safety import validate_public_http_url
-
-
-def _decode_json_payload(value: str) -> dict:
-    value = unquote(value).strip()
-    try:
-        first = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)).decode("utf-8")
-    except Exception as exc:
-        raise InvalidURL("LootLabs cc parameter is not valid URL-safe Base64.") from exc
-
-    try:
-        data = json.loads(first)
-    except json.JSONDecodeError:
-        try:
-            second = base64.b64decode(first + "=" * (-len(first) % 4)).decode("utf-8")
-            data = json.loads(second)
-        except Exception as exc:
-            raise InvalidURL("LootLabs cc parameter did not contain valid encoded JSON.") from exc
-
-    if not isinstance(data, dict):
-        raise InvalidURL("LootLabs cc payload must be a JSON object.")
-    return data
-
-
-def extract_lootlabs_destination(url: str) -> str | None:
-    parsed = urlparse(url)
-    if parsed.hostname not in {"loot-reward.com", "www.loot-reward.com"}:
-        return None
-    if parsed.path.rstrip("/") != "/t":
-        return None
-
-    values = parse_qs(parsed.query, keep_blank_values=True).get("cc")
-    if not values or not values[0]:
-        return None
-
-    payload = _decode_json_payload(values[0])
-    destination = payload.get("link")
-    if not isinstance(destination, str) or not destination.strip():
-        raise InvalidURL("LootLabs cc payload does not contain a destination link.")
-    return destination.strip()
+from urllib.parse import unquote, urljoin, urlparse
 
 
 class _DirectoryLinks(HTMLParser):
