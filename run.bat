@@ -74,7 +74,17 @@ if errorlevel 1 (
 )
 
 echo.
-echo  [2/2] Launching resolver...
+echo  [2/3] Checking Chromium for browser-based redirect inspection...
+%PYTHON% -m playwright install chromium
+if errorlevel 1 (
+    echo.
+    echo  [ERROR] Chromium setup failed. Check your internet connection and retry.
+    pause
+    exit /b 1
+)
+
+echo.
+echo  [3/3] Launching resolver...
 echo  ----------------------------------------------------------------------------
 %PYTHON% main.py %*
 echo.
