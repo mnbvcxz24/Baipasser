@@ -64,7 +64,7 @@ exit /b 1
 
 :dependencies
 echo.
-echo  [1/2] Checking Python dependencies...
+echo  [1/3] Checking Python dependencies...
 %PYTHON% -m pip install -r requirements.txt
 if errorlevel 1 (
     echo.
