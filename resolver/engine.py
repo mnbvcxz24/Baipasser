@@ -231,6 +231,12 @@ def resolve_url(url: str, *, max_redirects: int = 10, timeout: float = 15.0) -> 
                         hops, "The rendered page requires a human action. Baipasser did not interact with the page.",
                     )
                 if browser_url and browser_url.rstrip("/") != current.rstrip("/"):
+                    final_browser_status = browser_hops[-1].status if browser_hops else None
+                    if final_browser_status is not None and not 200 <= final_browser_status < 400:
+                        return Resolution(
+                            url, provider, browser_url, "http_error", hops,
+                            f"Browser navigation reached a destination that returned HTTP {final_browser_status}.",
+                        )
                     if detect_provider(browser_url):
                         return Resolution(
                             url, detect_provider(browser_url), browser_url,
