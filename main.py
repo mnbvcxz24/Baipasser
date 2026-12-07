@@ -22,7 +22,7 @@ BANNER = r"""
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Resolve public redirects and decode supported LootLabs destination links."
+        description="Inspect public redirects and supported provider landing pages."
     )
     parser.add_argument("url", nargs="?", help="HTTP or HTTPS URL to inspect")
     parser.add_argument("--max-redirects", type=int, default=10)
