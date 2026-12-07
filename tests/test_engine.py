@@ -129,6 +129,7 @@ class ResolveFlowTests(unittest.TestCase):
         target = "https://downloads.example.org/archive.zip"
         start = self.make_lootlabs_link(target)
         result = self.run_with_responses(start, [
+            http_response("https://loot-reward.com/"),
             http_response(target, headers={"content-type": "application/zip"})
         ])
         self.assertEqual(result.status, "resolved")
@@ -140,6 +141,7 @@ class ResolveFlowTests(unittest.TestCase):
         target = "https://downloads.example.org/games/"
         start = self.make_lootlabs_link(target)
         result = self.run_with_responses(start, [
+            http_response("https://loot-reward.com/"),
             http_response(target, html='<html><a href="setup.zip">setup</a></html>')
         ])
         self.assertEqual(result.status, "directory_listing")
