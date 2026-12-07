@@ -109,6 +109,23 @@ class ResolveFlowTests(unittest.TestCase):
         self.assertEqual(result.provider, "lootlabs")
         self.assertEqual(len(result.hops), 2)
 
+    def test_static_redirect_from_provider_is_followed_before_checkpoint_classification(self):
+        start = "https://lootlabs.gg/some-link"
+        destination = "https://example.org/final"
+        result = self.run_with_responses(
+            start,
+            [
+                http_response(
+                    start,
+                    html='<meta http-equiv="refresh" content="0; url=https://example.org/final">',
+                ),
+                http_response(destination, html="<html><body>Destination</body></html>"),
+            ],
+        )
+        self.assertEqual(result.status, "resolved")
+        self.assertEqual(result.final_url, destination)
+        self.assertEqual(result.provider, "lootlabs")
+
     def test_generic_human_gate_is_not_resolved(self):
         url = "https://example.org/check"
         result = self.run_with_responses(
