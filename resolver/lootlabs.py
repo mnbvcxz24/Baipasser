@@ -47,7 +47,7 @@ def extract_lootlabs_destination(url: str) -> str | None:
     destination = payload.get("link")
     if not isinstance(destination, str) or not destination.strip():
         raise InvalidURL("LootLabs cc payload does not contain a destination link.")
-    return validate_public_http_url(destination.strip())
+    return destination.strip()
 
 
 class _DirectoryLinks(HTMLParser):
