@@ -1,11 +1,9 @@
-import base64
-import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from resolver.providers import detect_provider
-from resolver.lootlabs import extract_lootlabs_destination, extract_directory_files
+from resolver.lootlabs import extract_directory_files
 from resolver.models import Hop
 from resolver.engine import (
     _extract_static_redirect,
@@ -27,27 +25,7 @@ def http_response(url: str, *, status: int = 200, headers=None, html: str = ""):
     )
 
 
-class LootLabsDecodeTests(unittest.TestCase):
-    def make_link(self, data):
-        raw = json.dumps(data).encode()
-        cc = base64.urlsafe_b64encode(raw).decode().rstrip("=")
-        return "https://loot-reward.com/t?cc=" + cc
-
-    def test_decodes_urlsafe_base64_json_destination(self):
-        destination = "https://downloads.example.org/files/archive.zip"
-        self.assertEqual(extract_lootlabs_destination(self.make_link({"link": destination})), destination)
-
-    def test_decodes_double_base64_json_destination(self):
-        destination = "https://downloads.example.org/files/archive.zip"
-        inner = base64.b64encode(json.dumps({"link": destination}).encode()).decode()
-        outer = base64.urlsafe_b64encode(inner.encode()).decode().rstrip("=")
-        self.assertEqual(
-            extract_lootlabs_destination("https://loot-reward.com/t?cc=" + outer), destination
-        )
-
-    def test_ignores_other_hosts(self):
-        self.assertIsNone(extract_lootlabs_destination("https://lootlabs.gg/s/abc"))
-
+class DirectoryListingTests(unittest.TestCase):
     def test_extracts_file_candidates_from_directory_page(self):
         html = '<a href="game.zip">game</a><a href="../">parent</a><a href="index.html">index</a>'
         items = extract_directory_files(html, "https://downloads.example.org/games/")
@@ -120,33 +98,6 @@ class ResolveFlowTests(unittest.TestCase):
              patch("resolver.engine.requests.Session", return_value=session):
             return resolve_url(start_url)
 
-    def make_lootlabs_link(self, target):
-        raw = json.dumps({"link": target}).encode()
-        cc = base64.urlsafe_b64encode(raw).decode().rstrip("=")
-        return "https://loot-reward.com/t?cc=" + cc
-
-    def test_lootlabs_cc_decodes_then_checks_destination(self):
-        target = "https://downloads.example.org/archive.zip"
-        start = self.make_lootlabs_link(target)
-        result = self.run_with_responses(start, [
-            http_response("https://loot-reward.com/"),
-            http_response(target, headers={"content-type": "application/zip"})
-        ])
-        self.assertEqual(result.status, "resolved")
-        self.assertEqual(result.final_url, target)
-        self.assertEqual(result.provider, "lootlabs")
-        self.assertEqual(result.hops[0].location, target)
-
-    def test_lootlabs_directory_returns_candidate_files(self):
-        target = "https://downloads.example.org/games/"
-        start = self.make_lootlabs_link(target)
-        result = self.run_with_responses(start, [
-            http_response("https://loot-reward.com/"),
-            http_response(target, html='<html><a href="setup.zip">setup</a></html>')
-        ])
-        self.assertEqual(result.status, "directory_listing")
-        self.assertEqual(result.candidates[0]["url"], target + "setup.zip")
-
     def test_lockr_http_200_landing_page_is_not_resolved(self):
         url = "https://lockr.so/some-link"
         result = self.run_with_responses(url, [http_response(url, html="<html><body>Continue</body></html>")])
@@ -154,7 +105,7 @@ class ResolveFlowTests(unittest.TestCase):
         self.assertEqual(result.provider, "lockr")
 
     def test_lootlabs_http_200_landing_page_is_not_resolved(self):
-        url = "https://lootlabs.gg/some-link"
+        url = "https://loot-reward.com/t?cc=example"
         result = self.run_with_responses(url, [http_response(url, html="<html><body>Continue</body></html>")])
         self.assertEqual(result.status, "provider_checkpoint_required")
         self.assertEqual(result.provider, "lootlabs")
